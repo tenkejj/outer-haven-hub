@@ -10,9 +10,12 @@ const STATUS_CODE = { ok: "OK", warning: "WARN", error: "ERR" };
 const STATUS_LABEL = { ok: "ONLINE", warning: "CAUTION", error: "ALERT" };
 const CHART_MAX_POINTS = 48;
 const PAGES = ["hub", "dns", "net", "disk", "sys", "svc", "media"];
-const HUB_SYSTEM_LABELS = new Set(["CPU", "RAM", "TEMP"]);
+/* HUB Command tower: tylko CPU/RAM jako grube metry — TEMP zostaje na SYS. */
+const HUB_SYSTEM_LABELS = new Set(["CPU", "RAM"]);
 const SYS_EXTRA_LABELS = new Set(["CPU", "RAM", "TEMP", "LOAD", "SWAP", "THRTL"]);
 const NET_LAN_LABELS = new Set(["IFACE", "NET IN", "NET OUT"]);
+/* Hero tower: preferowana metryka „główna” (czytelność z dystansu). */
+const HERO_PRIMARY_LABELS = ["BLOCKED", "BLOCK"];
 
 const grid = document.getElementById("dashboard-grid");
 const dnsGrid = document.getElementById("dns-grid");
@@ -86,6 +89,11 @@ function esc(value) {
     .replaceAll('"', "&quot;");
 }
 
+/** Opcjonalne zwężenie `.` / `:` — JB Nerd zwykle OK bez tego; zostawione na wypadek. */
+function formatDigitsHtml(value) {
+  return esc(value);
+}
+
 function showToast(message, kind = "ok") {
   toastEl.hidden = false;
   toastEl.dataset.kind = kind === "ok" ? "" : kind;
@@ -156,6 +164,24 @@ function renderMetric(metric) {
     </div>`;
   }
 
+  /* Gruby pasek Command tower — number/"34%" → meter (bez zmiany API). */
+  if (type === "meter") {
+    const pct = parsePercentValue(metric.value);
+    // 9 kresek = podział 10% — SCADA ticks, nie gradient.
+    const ticks = Array.from({ length: 9 }, () => "<span></span>").join("");
+    return `<div class="metric metric--meter" data-state="${esc(state)}">
+      <div class="meter-meta">
+        <span class="metric-label">${label}</span>
+        <span class="metric-value"><span class="meter-num">${pct}</span><span class="meter-unit">%</span></span>
+      </div>
+      <div class="meter-track">
+        <div class="meter-fill" data-state="${esc(state)}" style="width:${pct}%"></div>
+        <div class="meter-ticks" aria-hidden="true">${ticks}</div>
+      </div>
+      <div class="meter-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+    </div>`;
+  }
+
   if (type === "status") {
     return `<div class="metric metric--status" data-state="${esc(state)}">
       <span class="mark" data-state="${esc(state || "muted")}"></span>
@@ -168,6 +194,30 @@ function renderMetric(metric) {
     <span class="metric-label">${label}</span>
     <span class="metric-value">${value}</span>
   </div>`;
+}
+
+/** Wyciąga 0–100 z value typu "34%" / 34 / "34" — bez zmian w collectorze. */
+function parsePercentValue(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(0, Math.min(100, Math.round(value)));
+  }
+  const m = String(value ?? "").match(/-?[\d.]+/);
+  if (!m) return 0;
+  return Math.max(0, Math.min(100, Math.round(Number(m[0]))));
+}
+
+/**
+ * Główna liczba karty hero (Command tower): preferuj etykietę BLOCKED,
+ * inaczej pierwszą number/percent. Reszta metryk idzie na stronę DNS.
+ */
+function pickHeroPrimary(metrics) {
+  const nums = (metrics || []).filter((m) => m.type === "number" || m.type === "percent");
+  if (!nums.length) return null;
+  for (const want of HERO_PRIMARY_LABELS) {
+    const hit = nums.find((m) => String(m.label || "").toUpperCase() === want);
+    if (hit) return hit;
+  }
+  return nums[0];
 }
 
 /** Hero Pi-hole: status BLOCK — LED + jedno słowo (BLOCKING / PAUSED). */
@@ -334,10 +384,13 @@ function renderChart(chart, options = {}) {
 
   const wide = Boolean(options.wide);
   const dimmed = Boolean(options.dimmed);
+  const compact = Boolean(options.compact);
+  const bare = Boolean(options.bare);
   const width = wide ? 520 : 300;
   const height = wide ? 160 : 112;
   const padX = 4;
-  const padY = 7;
+  // bare/spark: większy padY — linie nie ucinają się na dolnej krawędzi małego panelu
+  const padY = bare ? 14 : 7;
 
   const series = chart.series.map((s) => ({
     ...s,
@@ -352,17 +405,20 @@ function renderChart(chart, options = {}) {
 
   if (!plot) return "";
 
-  const title = chart.title
+  const title = !compact && !bare && chart.title
     ? `<div class="chart-title">${esc(chart.title)}</div>`
     : "";
-  const caption = chart.caption
+  const caption = !compact && !bare && chart.caption
     ? `<div class="chart-caption">${esc(chart.caption)}</div>`
     : "";
+  const legend = bare
+    ? ""
+    : `<div class="chart-legend">${chartLegend(series)}</div>`;
 
-  return `<div class="chart-wrap${wide ? " chart-wrap--wide" : ""}${dimmed ? " chart-wrap--dim" : ""}" aria-hidden="true">
+  return `<div class="chart-wrap${wide ? " chart-wrap--wide" : ""}${dimmed ? " chart-wrap--dim" : ""}${compact ? " chart-wrap--compact" : ""}${bare ? " chart-wrap--bare" : ""}" aria-hidden="true">
     ${title}
     ${caption}
-    <div class="chart-legend">${chartLegend(series)}</div>
+    ${legend}
     <div class="chart">
       <svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" preserveAspectRatio="none">
         ${plot}
@@ -445,6 +501,300 @@ function renderToolActions(collector) {
 
 /* ---------- karta ---------- */
 
+/** L-narożniki — shell / strefa / sekcja (FUI brackets). */
+function towerCorners(cls = "tower-corner") {
+  return `<span class="${cls} tl" aria-hidden="true"></span>
+    <span class="${cls} tr" aria-hidden="true"></span>
+    <span class="${cls} bl" aria-hidden="true"></span>
+    <span class="${cls} br" aria-hidden="true"></span>`;
+}
+
+/** Pionowa szyna indeksów (SCADA edge rail). */
+function towerIndexRail(count = 9) {
+  const marks = Array.from({ length: count }, (_, i) => {
+    const n = String(i).padStart(2, "0");
+    const major = i % 2 === 0 ? " is-major" : "";
+    return `<span class="fui-rail-mark${major}"><i></i><b>${n}</b></span>`;
+  }).join("");
+  return `<div class="fui-rail fui-rail--y" aria-hidden="true">${marks}</div>`;
+}
+
+/** Pozioma skala godzin wykresu. */
+function towerPlotXScale() {
+  return `<div class="fui-xscale" aria-hidden="true">
+    <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+  </div>`;
+}
+
+/** Pionowa skala wykresu (indeksy, nie wartości live). */
+function towerPlotYScale() {
+  return `<div class="fui-yscale" aria-hidden="true">
+    <span>MAX</span><span>·</span><span>·</span><span>MID</span><span>·</span><span>·</span><span>0</span>
+  </div>`;
+}
+
+function metricByLabel(metrics, label) {
+  return (metrics || []).find((m) => String(m.label || "").toUpperCase() === label) || null;
+}
+
+/**
+ * Command tower — lewa strefa (gęsty FUI, nie pusta karta).
+ * Kontrakt danych bez zmian (layout:"hero" + metryki).
+ */
+function renderTowerHeroZone(collector) {
+  const status = collector.status || "error";
+  const metrics = collector.metrics || [];
+  const chartDimmed = status === "warning";
+  const primary = pickHeroPrimary(metrics);
+  const statusMetrics = metrics.filter((m) => m.type === "status");
+  const code = STATUS_CODE[status] || "ERR";
+  const today = metricByLabel(metrics, "TODAY");
+  const pct = metricByLabel(metrics, "% BLOCK");
+  const clients = metricByLabel(metrics, "CLIENTS");
+
+  if (collector.error && !metrics.length) {
+    return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+      ${towerCorners()}
+      <div class="card-error">${esc(collector.error)}</div>
+    </section>`;
+  }
+
+  const valueHtml = primary ? formatDigitsHtml(primary.value) : "—";
+  const label = primary ? esc(primary.label) : "BLOCKED";
+
+  return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+    ${towerCorners()}
+    <div class="fui-hatch" aria-hidden="true"></div>
+    ${towerIndexRail(9)}
+    <div class="tower-zone-inner">
+      <header class="tower-band">
+        <span class="tower-band-sec">SEC.01</span>
+        <span class="tower-band-sep">|</span>
+        <span class="tower-band-id">CH.DNS</span>
+        <span class="tower-band-sep">//</span>
+        <span class="tower-band-name">${esc(collector.label).toUpperCase()}</span>
+        <span class="tower-band-sep">//</span>
+        <span class="tower-band-key">${label}</span>
+        <span class="tower-band-meta">SYNC 10M</span>
+        <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
+      </header>
+
+      <div class="tower-section tower-section--readout" data-state="${esc(primary?.state || "")}">
+        ${towerCorners("sec-corner")}
+        <div class="tower-section-tag">PRI · READOUT</div>
+        <div class="tower-readout">
+          <div class="tower-readout-value">${valueHtml}</div>
+          <div class="tower-readout-side">
+            <div class="tower-readout-tag">BLOCKED</div>
+            <div class="tower-readout-win">T−24H</div>
+            <div class="tower-readout-hash">0xA1</div>
+            <div class="tower-readout-unit">COUNT</div>
+          </div>
+        </div>
+        <div class="tower-microstrip" aria-hidden="true">
+          <span class="tower-micro"><em>TODAY</em><b>${esc(today ? today.value : "—")}</b></span>
+          <span class="tower-micro"><em>%BLK</em><b>${esc(pct ? `${pct.value}%` : "—")}</b></span>
+          <span class="tower-micro"><em>CLI</em><b>${esc(clients ? clients.value : "—")}</b></span>
+          <span class="tower-micro"><em>WIN</em><b>24H</b></span>
+          <span class="tower-micro"><em>SRC</em><b>FTL</b></span>
+        </div>
+      </div>
+
+      <div class="tower-section tower-section--plot">
+        ${towerCorners("sec-corner")}
+        <div class="tower-plot-head">
+          <span class="tower-plot-ch">CH.02</span>
+          <span class="tower-plot-label">HIST · QUERY STREAM</span>
+          <span class="tower-plot-unit">24H / 10M BUCKET · QPS TRACE</span>
+        </div>
+        <div class="tower-plot-body">
+          ${towerPlotYScale()}
+          <div class="tower-plot-main">
+            ${renderChart(collector.chart, { wide: true, dimmed: chartDimmed, compact: true })}
+            ${towerPlotXScale()}
+          </div>
+        </div>
+      </div>
+
+      <footer class="tower-ops">
+        <div class="tower-ops-tag">ACT · BLOCK</div>
+        <div class="hero-status">${statusMetrics.map(renderBlockPlate).join("")}</div>
+        ${renderBlockActions(collector)}
+      </footer>
+    </div>
+  </section>`;
+}
+
+/** HUB spark: tylko CPU/RAM — bez TEMP (warn), żeby akcent został oliwkowy. */
+function towerSysSparkChart(chart) {
+  if (!chart || !Array.isArray(chart.series)) return null;
+  const series = chart.series.filter((s) => {
+    const role = s.role || "";
+    const label = String(s.label || "").toUpperCase();
+    return role === "accent" || role === "muted" || label === "CPU" || label === "RAM";
+  }).filter((s) => String(s.label || "").toUpperCase() !== "TEMP");
+  if (!series.length) return null;
+  return { ...chart, series };
+}
+
+/**
+ * Gęsty meter FUI: kanał, strefy WARN/CRIT, skala — bez zmiany API.
+ */
+function renderTowerMeter(metric, index) {
+  const pct = parsePercentValue(metric.value);
+  const state = metric.state || "";
+  const label = String(metric.label || "MET").toUpperCase();
+  const ch = `CH.${String(index + 1).padStart(2, "0")}`;
+  const ticks = Array.from({ length: 19 }, (_, i) => {
+    const major = i % 5 === 0 ? " is-major" : "";
+    return `<span class="meter-tick${major}"></span>`;
+  }).join("");
+  return `<div class="metric metric--meter meter-channel" data-state="${esc(state)}">
+    <div class="meter-channel-head">
+      <span class="meter-ch">${esc(ch)}</span>
+      <span class="meter-name">${esc(label)}</span>
+      <span class="meter-kind">%LOAD</span>
+      <span class="meter-value"><span class="meter-num">${pct}</span><span class="meter-unit">%</span></span>
+    </div>
+    <div class="meter-track">
+      <div class="meter-fill" data-state="${esc(state)}" style="width:${pct}%"></div>
+      <div class="meter-zones" aria-hidden="true">
+        <span class="meter-zone meter-zone--warn" style="left:70%"></span>
+        <span class="meter-zone meter-zone--crit" style="left:90%"></span>
+      </div>
+      <div class="meter-ticks" aria-hidden="true">${ticks}</div>
+    </div>
+    <div class="meter-scale" aria-hidden="true">
+      <span>0</span><span>25</span><span>50</span><span>70</span><span>90</span><span>100</span>
+    </div>
+    <div class="meter-foot" aria-hidden="true">
+      <span>NOM · OK&lt;70</span>
+      <span>WARN ≥70</span>
+      <span>CRIT ≥90</span>
+    </div>
+  </div>`;
+}
+
+/**
+ * Command tower — prawa strefa: kanały CPU/RAM + płyta statusu.
+ */
+function renderTowerMetersZone(collector, overallStatus) {
+  const status = collector.status || "error";
+  const metrics = collector.metrics || [];
+  const code = STATUS_CODE[status] || "ERR";
+  const overallKey = STATUS_LABEL[overallStatus] ? overallStatus : status;
+  const overall = STATUS_LABEL[overallKey] || "—";
+
+  if (collector.error && !metrics.length) {
+    return `<section class="tower-zone tower-zone--meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+      ${towerCorners()}
+      <div class="card-error">${esc(collector.error)}</div>
+    </section>`;
+  }
+
+  const meterMetrics = metrics.filter(
+    (m) => m.type === "number" || m.type === "percent" || m.type === "bar",
+  );
+  const meters = meterMetrics.map((m, i) => renderTowerMeter(m, i)).join("");
+
+  return `<section class="tower-zone tower-zone--meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+    ${towerCorners()}
+    <div class="fui-hatch" aria-hidden="true"></div>
+    ${towerIndexRail(7)}
+    <div class="tower-zone-inner">
+      <header class="tower-band">
+        <span class="tower-band-sec">SEC.02</span>
+        <span class="tower-band-sep">|</span>
+        <span class="tower-band-id">CH.SYS</span>
+        <span class="tower-band-sep">//</span>
+        <span class="tower-band-name">LOAD</span>
+        <span class="tower-band-meta">POLL 5S</span>
+        <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
+      </header>
+      <div class="tower-section tower-section--meters">
+        ${towerCorners("sec-corner")}
+        <div class="tower-section-tag">PRI · TELEMETRY</div>
+        <div class="tower-meters">
+          ${meters || `<div class="empty-state">no meters</div>`}
+        </div>
+        <div class="tower-spark">
+          <div class="tower-spark-head">
+            <span class="tower-plot-ch">CH.03</span>
+            <span>TRACE · CPU/RAM</span>
+            <span class="tower-spark-unit">~3M WINDOW</span>
+          </div>
+          <div class="tower-spark-legend" aria-hidden="true">
+            <span class="lg-accent">CPU</span>
+            <span class="lg-muted">RAM</span>
+          </div>
+          ${renderChart(towerSysSparkChart(collector.chart), { wide: true, compact: true, bare: true })}
+        </div>
+      </div>
+      <div class="tower-plate" data-status="${esc(overallKey)}">
+        ${towerCorners("sec-corner")}
+        <div class="tower-plate-head">
+          <span>PLT · NODE</span>
+          <span class="tower-plate-id">ID MB-01</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">NODE</span>
+          <span class="tower-plate-v">MOTHER-BASE</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">STATE</span>
+          <span class="tower-plate-v tower-plate-state">${esc(overall)}</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">LINK</span>
+          <span class="tower-plate-v">127.0.0.1</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">BUS</span>
+          <span class="tower-plate-v">HUB/OPS</span>
+        </div>
+        <div class="tower-plate-foot" aria-hidden="true">
+          <span>CRC OK</span><span>AUTH LOCAL</span><span>MODE LIVE</span>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+/** HUB = jedna konsola tower (strefy + szyna), gęsty FUI. */
+function renderHubTower(data) {
+  const list = data.collectors || [];
+  const hero = list.find((c) => (c.layout || "default") === "hero") || null;
+  const system = withMetrics(findCollector(data, "system"), HUB_SYSTEM_LABELS);
+  if (!hero && !(system && (system.metrics || []).length)) {
+    return `<div class="empty-state">no active modules</div>`;
+  }
+  const left = hero
+    ? renderTowerHeroZone(hero)
+    : `<section class="tower-zone tower-zone--hero"><div class="empty-state">dns offline</div></section>`;
+  const right = system && (system.metrics || []).length
+    ? renderTowerMetersZone(system, data.status)
+    : `<section class="tower-zone tower-zone--meters"><div class="empty-state">sys offline</div></section>`;
+
+  const spine = Array.from({ length: 11 }, (_, i) => {
+    const n = String(i).padStart(2, "0");
+    return `<span class="tower-spine-tick${i % 2 === 0 ? " is-major" : ""}"><i></i><b>${n}</b></span>`;
+  }).join("");
+
+  return `<div class="tower" data-status="${esc(data.status || "error")}">
+    ${towerCorners("tower-frame-corner")}
+    <div class="tower-mast" aria-hidden="true">
+      <span>MB-OPS</span><span>//</span><span>COMMAND TOWER</span><span>//</span>
+      <span>LAYOUT A</span><span class="tower-mast-gap"></span>
+      <span>BUS LIVE</span><span>·</span><span>OLED 1024×600</span>
+    </div>
+    <div class="tower-body">
+      ${left}
+      <div class="tower-spine" aria-hidden="true">${spine}</div>
+      ${right}
+    </div>
+  </div>`;
+}
+
 function renderCard(collector, index) {
   const status = collector.status || "error";
   const metrics = collector.metrics || [];
@@ -464,6 +814,7 @@ function renderCard(collector, index) {
   if (collector.error && !metrics.length) {
     body = `<div class="card-error">${esc(collector.error)}</div>`;
   } else if (isHero) {
+    /* DNS / fokus: pełny hero (wszystkie metryki + wykres) — HUB używa tower. */
     const blockHtml = renderBlockActions(collector);
     const left = `
       <div class="hero-left">
@@ -628,7 +979,7 @@ function renderFocusCollector(container, collector, emptyMsg) {
     container.innerHTML = `<div class="empty-state">${esc(collector.error)}</div>`;
     return;
   }
-  container.innerHTML = renderCard(collector);
+  container.innerHTML = renderCard(collector, 0);
 }
 
 function renderDnsView(data) {
@@ -675,7 +1026,7 @@ function renderLanCard(systemCollector) {
     icon: "cpu",
     chart: null,
     actions: [],
-  });
+  }, 1);
 }
 
 function renderNetView(data) {
@@ -689,7 +1040,7 @@ function renderNetView(data) {
       : `LAN · ${iface}`;
   }
   const parts = [];
-  if (vpn) parts.push(renderCard(vpn));
+  if (vpn) parts.push(renderCard(vpn, 0));
   else parts.push(`<div class="empty-state">vpn offline</div>`);
   parts.push(renderLanCard(sys));
   netGrid.innerHTML = parts.join("");
@@ -737,13 +1088,10 @@ function setPage(page, options = {}) {
 function paintPage(data) {
   const svc = servicesCollector(data);
   if (currentPage === "hub") {
-    const collectors = (data.collectors || [])
-      .filter((c) => c.id !== "services")
-      .map((c) => (c.id === "system" ? withMetrics(c, HUB_SYSTEM_LABELS) : c));
-    if (!collectors.length) {
-      grid.innerHTML = `<div class="empty-state">no active modules</div>`;
-    } else {
-      grid.innerHTML = collectors.map(renderCard).join("");
+    /* Layout A · Command tower — hero metrics only (BLOCKED + CPU/RAM). */
+    if (grid) {
+      grid.classList.add("dashboard-grid--tower");
+      grid.innerHTML = renderHubTower(data);
     }
   } else if (currentPage === "dns") {
     renderDnsView(data);
