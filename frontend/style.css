@@ -1,56 +1,71 @@
 /* Outer Haven Hub — stały canvas 1024×600 + scale do viewportu
-   Cyberpunk × MGS/NieR: flat HUD, nerd mono wszędzie.
-   Zakaz: soft gradienty tła, jasne glowy, zaokrąglone „AI cards”.
+   Industrial / bionic HUD (Alien ops · GitS SAC · Deus Ex · SCADA).
+   Świadome odejście od ciepłego „NieR grafit + JB Mono”.
+   Zakaz: soft gradienty tła, jasne glowy, glass, fiolet, zaokrąglone karty.
 
-   Layout: gęsty HUD projektowany na 1024×600. JS skaluje .shell
-   non-uniform (scaleX/scaleY) do innerWidth×innerHeight — pełne wypełnienie
-   bez letterboxingu (1024/600≈1.71 vs 16:9≈1.78, lekkie rozciągnięcie OK).
-   Skala jest tylko wizualna: layout/wykresy liczą w px design canvas. */
+   Layout: gęsty HUD na 1024×600. JS: scale(innerW/1024, innerH/600). */
 
+/* UI — IBM Plex Mono (industrial), nie JetBrains/NieR. */
 @font-face {
-  font-family: "JB Nerd";
-  src: url("fonts/JetBrainsMonoNerdFont-Regular.ttf") format("truetype");
+  font-family: "OH UI";
+  src: url("fonts/IBMPlexMono-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
-  font-family: "JB Nerd";
-  src: url("fonts/JetBrainsMonoNerdFont-Medium.ttf") format("truetype");
+  font-family: "OH UI";
+  src: url("fonts/IBMPlexMono-Medium.ttf") format("truetype");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
-  font-family: "JB Nerd";
-  src: url("fonts/JetBrainsMonoNerdFont-Bold.ttf") format("truetype");
+  font-family: "OH UI";
+  src: url("fonts/IBMPlexMono-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OH UI";
+  src: url("fonts/IBMPlexMono-Bold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
+/* Display — Share Tech Mono: szeroki HUD readout (BLOCKED). */
+@font-face {
+  font-family: "OH Display";
+  src: url("fonts/ShareTechMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  /* Paleta MGS/NieR — ciepły grafit + oliwkowy akcent (bez fosforu) */
-  --bg: #0b0b0a;
-  --panel: #121211;
-  --panel-2: #181816;
-  --line: #2e2e2a;
-  --line-hi: #4a4a42;
-  --text: #c8c4b8;
-  --text-dim: #6e6a60;
-  --text-hi: #e8e4d8;
+  /* Zimna stal / bionic — wysoki kontrast; jeden oliwkowy akcent. */
+  --bg: #04060a;
+  --panel: #0a1016;
+  --panel-2: #101820;
+  --line: #1c2c38;
+  --line-hi: #3e5868;
+  --text: #9aafbc;
+  --text-dim: #4a6070;
+  --text-hi: #dce8f0;
   --accent: #8f9a63;
-  --warn: #b8953a;
-  --error: #a84a45;
-  --ok: #7a8f55;
-  --muted: #5a5850;
-  --font: "JB Nerd", "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  --warn: #b8924a;
+  --error: #b04844;
+  --ok: #6e8f58;
+  --muted: #3a4e5c;
+  --font: "OH UI", "IBM Plex Mono", "Cascadia Mono", "Consolas", monospace;
+  --font-display: "OH Display", "Share Tech Mono", var(--font);
   --touch: 44px;
-  /* Design canvas — gęstość HUD jak na panelu 1024×600 */
   --design-w: 1024px;
   --design-h: 600px;
+  --track: 0.04em;
+  --track-wide: 0.22em;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -74,12 +89,14 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.25;
+  letter-spacing: var(--track);
+  line-height: 1.2;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   user-select: none;
+  font-feature-settings: "tnum" 1;
 }
 
 /* Stały canvas 1024×600; JS dokłada transform: scale(sx, sy). */
@@ -150,17 +167,18 @@ body {
 }
 
 .brand {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
   color: var(--text-hi);
-  text-indent: 0.05em; /* optyczne wyrównanie przy letter-spacing */
+  text-indent: 0.08em;
+  text-transform: uppercase;
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.34em;
   color: var(--text-dim);
   text-transform: uppercase;
 }
@@ -197,9 +215,10 @@ body {
 .clock { text-align: right; line-height: 1.05; }
 
 .clock-time {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
 }
@@ -215,11 +234,12 @@ body {
   min-width: 76px;
   padding: 9px 10px;
   text-align: center;
+  font-family: var(--font-display);
   font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  border: 1px solid var(--line-hi);
-  background: var(--panel);
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  border: 2px solid var(--line-hi);
+  background: #060b10;
   color: var(--text-dim);
 }
 
@@ -263,8 +283,8 @@ body {
   flex-shrink: 0;
   gap: 0;
   margin: 0 0 6px;
-  border: 1px solid var(--line-hi);
-  background: var(--panel);
+  border: 2px solid var(--line-hi);
+  background: #060b10;
   height: 40px;
 }
 
@@ -442,11 +462,13 @@ body {
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) 10px minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1.55fr) 12px minmax(0, 0.95fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
-  border: 1px solid var(--line-hi);
-  background: #0e0e0c;
+  border: 2px solid var(--line-hi);
+  background: var(--bg);
+  outline: 1px solid var(--line);
+  outline-offset: -5px;
 }
 
 /* Twarda szyna dzieląca strefy — nie gap „kart”. */
@@ -455,17 +477,17 @@ body {
   flex-direction: column;
   justify-content: space-evenly;
   align-items: center;
-  background: var(--bg);
-  border-left: 1px solid var(--line-hi);
-  border-right: 1px solid var(--line-hi);
+  background: #020308;
+  border-left: 2px solid var(--line-hi);
+  border-right: 2px solid var(--line-hi);
 }
 
 .tower-spine-tick {
   display: block;
-  width: 6px;
+  width: 8px;
   height: 2px;
   background: var(--accent);
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .tower-zone {
@@ -476,15 +498,17 @@ body {
   min-height: 0;
   padding: 8px 10px 8px;
   overflow: hidden;
+  background: var(--panel);
 }
 
 .tower-zone--hero {
   padding-right: 12px;
+  background: #070c12;
 }
 
 .tower-zone--meters {
   padding-left: 12px;
-  background: #10100e;
+  background: #0a1218;
 }
 
 /* L-narożniki strefy */
@@ -511,10 +535,10 @@ body {
   flex-shrink: 0;
   margin: 2px 0 6px;
   padding: 0 2px 5px;
-  border-bottom: 1px solid var(--line);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  border-bottom: 2px solid var(--line);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
   color: var(--text-dim);
 }
@@ -534,23 +558,26 @@ body {
 .tower-band-code[data-status="warning"] { color: var(--warn); border-color: var(--warn); }
 .tower-band-code[data-status="error"] { color: var(--error); border-color: var(--error); }
 
-/* Gigantyczny readout — distance-first */
+/* Gigantyczny readout — OH Display, nie stary JB Bold */
 .tower-readout {
   display: flex;
   align-items: flex-end;
-  gap: 14px;
+  gap: 12px;
   flex-shrink: 0;
-  margin: 2px 0 4px;
-  padding: 0 2px;
+  margin: 0 0 2px;
+  padding: 4px 2px 2px;
+  border-bottom: 1px solid var(--line);
 }
 
 .tower-readout-value {
-  font-size: 108px;
-  font-weight: 700;
-  line-height: 0.85;
-  letter-spacing: -0.06em;
+  font-family: var(--font-display);
+  font-size: 124px;
+  font-weight: 400;
+  line-height: 0.82;
+  letter-spacing: 0.01em;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
 }
 
 .tower-readout[data-state="warning"] .tower-readout-value { color: var(--warn); }
@@ -559,25 +586,26 @@ body {
 .tower-readout-side {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-bottom: 8px;
-  border-left: 2px solid var(--accent);
+  gap: 5px;
+  padding-bottom: 10px;
+  border-left: 3px solid var(--accent);
   padding-left: 10px;
   min-width: 0;
 }
 
 .tower-readout-tag {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.28em;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.32em;
   color: var(--text-hi);
 }
 
 .tower-readout-win,
 .tower-readout-hash {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.24em;
   color: var(--text-dim);
 }
 
@@ -632,8 +660,8 @@ body {
   flex: 1 1 auto;
   min-height: 96px;
   height: auto;
-  border-color: var(--line-hi);
-  background: #080807;
+  border: 2px solid var(--line-hi);
+  background: #020508;
 }
 
 .tower-ops {
@@ -771,16 +799,17 @@ body {
 
 .meter-meta .metric-label {
   margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
   color: var(--text-dim);
 }
 
 .meter-meta .metric-value {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -798,9 +827,9 @@ body {
 
 .meter-track {
   position: relative;
-  height: 28px;
-  background: #080807;
-  border: 1px solid var(--line-hi);
+  height: 32px;
+  background: #020508;
+  border: 2px solid var(--line-hi);
   overflow: hidden;
 }
 
@@ -842,8 +871,10 @@ body {
   flex-shrink: 0;
   margin-top: auto;
   padding: 8px 8px 6px;
-  border: 1px solid var(--line-hi);
-  background: var(--bg);
+  border: 2px solid var(--line-hi);
+  background: #020508;
+  outline: 1px solid var(--line);
+  outline-offset: -4px;
 }
 
 .tower-plate-row {
@@ -965,7 +996,7 @@ body {
   min-height: 0;
   padding: 10px 11px 8px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 2px solid var(--line-hi);
   overflow: hidden;
 }
 
@@ -1634,7 +1665,7 @@ body {
 
 .bar-track {
   height: 12px;
-  background: #0a0a09;
+  background: #020508;
   border: 1px solid var(--line);
 }
 
@@ -1832,7 +1863,7 @@ body {
 .chart {
   height: 52px;
   min-height: 52px;
-  background: #0a0a09;
+  background: #020508;
   border: 1px solid var(--line);
 }
 
@@ -1861,13 +1892,13 @@ body {
   vector-effect: non-scaling-stroke;
 }
 
-.chart-line-muted { stroke: #7a7568; stroke-width: 1.75; }
+.chart-line-muted { stroke: #5a7384; stroke-width: 1.75; }
 .chart-line-accent { stroke: var(--accent); stroke-width: 2.25; }
 .chart-line-warn { stroke: var(--warn); stroke-width: 2; }
 
 /* Słupki warstwowe (Pi-hole stacked_bar) — flat fill, bez glow. */
 .chart-bar { stroke: none; }
-.chart-bar--muted { fill: #7a7568; }
+.chart-bar--muted { fill: #5a7384; }
 .chart-bar--accent { fill: var(--accent); }
 .chart-bar--warn { fill: var(--warn); }
 
