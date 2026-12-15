@@ -35,18 +35,32 @@
   font-display: swap;
 }
 
-/* Digits — B612 Mono (Airbus/cockpit): dystans + industrial, nie Share Tech. */
+/* Digits — JetBrainsMono Nerd Font (self-host, offline-friendly na Pi). */
 @font-face {
   font-family: "OH Digits";
-  src: url("fonts/B612Mono-Regular.ttf") format("truetype");
+  src: url("fonts/JetBrainsMonoNerdFont-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "OH Digits";
-  src: url("fonts/B612Mono-Bold.ttf") format("truetype");
+  src: url("fonts/JetBrainsMonoNerdFont-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OH Digits";
+  src: url("fonts/JetBrainsMonoNerdFont-Bold.ttf") format("truetype");
   font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OH Digits";
+  src: url("fonts/JetBrainsMonoNerdFont-ExtraBold.ttf") format("truetype");
+  font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
@@ -67,8 +81,8 @@
   --ok: #6e8f58;
   --muted: #3a4e5c;
   --font: "OH UI", "IBM Plex Mono", "Cascadia Mono", "Consolas", monospace;
-  /* Tylko liczby (BLOCKED, metry, zegar) — B612 Bold czytelny z dystansu. */
-  --font-digits: "OH Digits", "B612 Mono", var(--font);
+  /* Tylko liczby (BLOCKED, metry, zegar) — JB Mono Nerd ExtraBold z dystansu. */
+  --font-digits: "OH Digits", "JetBrainsMono Nerd Font", "JetBrains Mono", var(--font);
   --touch: 44px;
   --design-w: 1024px;
   --design-h: 600px;
@@ -225,7 +239,7 @@ body {
 .clock-time {
   font-family: var(--font-digits);
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
@@ -813,22 +827,12 @@ body {
 .tower-section--readout[data-state] .tower-readout-value {
   font-family: var(--font-digits);
   font-size: 100px;
-  font-weight: 700;
-  line-height: 0.85;
+  font-weight: 800;
+  line-height: 0.88;
   letter-spacing: -0.02em;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
-}
-
-/* Zwężone `.` / `:` — B612 daje im pełną szerokość mono. */
-.digit-punct {
-  display: inline-block;
-  width: 0.32em;
-  margin: 0 -0.02em;
-  text-align: center;
-  letter-spacing: 0;
-  overflow: hidden;
 }
 
 .tower-section--readout[data-state="warning"] .tower-readout-value { color: var(--warn); }
@@ -889,7 +893,7 @@ body {
 }
 .tower-micro b {
   font-family: var(--font-digits);
-  font-weight: 700;
+  font-weight: 800;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
 }
@@ -1107,8 +1111,8 @@ body {
   margin-left: auto;
   font-family: var(--font-digits);
   font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   color: var(--text-hi);
   line-height: 1;
   font-variant-numeric: tabular-nums;

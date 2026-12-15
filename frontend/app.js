@@ -70,8 +70,7 @@ window.addEventListener("orientationchange", scaleKioskViewport);
 
 function tickClock() {
   const now = new Date();
-  const time = now.toLocaleTimeString("pl-PL", { hour12: false });
-  clockTimeEl.innerHTML = formatDigitsHtml(time);
+  clockTimeEl.textContent = now.toLocaleTimeString("pl-PL", { hour12: false });
   clockDateEl.textContent = now.toLocaleDateString("pl-PL", {
     weekday: "short",
     day: "2-digit",
@@ -90,9 +89,9 @@ function esc(value) {
     .replaceAll('"', "&quot;");
 }
 
-/** B612 mono: `.` / `:` zajmują pełną szerokość glifu — zwężamy w readoucie. */
+/** Opcjonalne zwężenie `.` / `:` — JB Nerd zwykle OK bez tego; zostawione na wypadek. */
 function formatDigitsHtml(value) {
-  return esc(value).replace(/([.:])/g, '<span class="digit-punct">$1</span>');
+  return esc(value);
 }
 
 function showToast(message, kind = "ok") {
