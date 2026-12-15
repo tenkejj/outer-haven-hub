@@ -379,6 +379,8 @@ function renderChart(chart, options = {}) {
 
   const wide = Boolean(options.wide);
   const dimmed = Boolean(options.dimmed);
+  const compact = Boolean(options.compact);
+  const bare = Boolean(options.bare);
   const width = wide ? 520 : 300;
   const height = wide ? 160 : 112;
   const padX = 4;
@@ -398,8 +400,6 @@ function renderChart(chart, options = {}) {
 
   if (!plot) return "";
 
-  const compact = Boolean(options.compact);
-  const bare = Boolean(options.bare);
   const title = !compact && !bare && chart.title
     ? `<div class="chart-title">${esc(chart.title)}</div>`
     : "";
