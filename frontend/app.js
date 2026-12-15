@@ -382,7 +382,8 @@ function renderChart(chart, options = {}) {
   const width = wide ? 520 : 300;
   const height = wide ? 160 : 112;
   const padX = 4;
-  const padY = 7;
+  // bare/spark: większy padY — linie nie ucinają się na dolnej krawędzi małego panelu
+  const padY = bare ? 14 : 7;
 
   const series = chart.series.map((s) => ({
     ...s,
@@ -398,17 +399,21 @@ function renderChart(chart, options = {}) {
   if (!plot) return "";
 
   const compact = Boolean(options.compact);
-  const title = !compact && chart.title
+  const bare = Boolean(options.bare);
+  const title = !compact && !bare && chart.title
     ? `<div class="chart-title">${esc(chart.title)}</div>`
     : "";
-  const caption = !compact && chart.caption
+  const caption = !compact && !bare && chart.caption
     ? `<div class="chart-caption">${esc(chart.caption)}</div>`
     : "";
+  const legend = bare
+    ? ""
+    : `<div class="chart-legend">${chartLegend(series)}</div>`;
 
-  return `<div class="chart-wrap${wide ? " chart-wrap--wide" : ""}${dimmed ? " chart-wrap--dim" : ""}${compact ? " chart-wrap--compact" : ""}" aria-hidden="true">
+  return `<div class="chart-wrap${wide ? " chart-wrap--wide" : ""}${dimmed ? " chart-wrap--dim" : ""}${compact ? " chart-wrap--compact" : ""}${bare ? " chart-wrap--bare" : ""}" aria-hidden="true">
     ${title}
     ${caption}
-    <div class="chart-legend">${chartLegend(series)}</div>
+    ${legend}
     <div class="chart">
       <svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" preserveAspectRatio="none">
         ${plot}
@@ -491,17 +496,44 @@ function renderToolActions(collector) {
 
 /* ---------- karta ---------- */
 
-/** L-narożniki strefy tower — ten sam idiom co shell, lokalnie na panelu. */
-function towerCorners() {
-  return `<span class="tower-corner tl" aria-hidden="true"></span>
-    <span class="tower-corner tr" aria-hidden="true"></span>
-    <span class="tower-corner bl" aria-hidden="true"></span>
-    <span class="tower-corner br" aria-hidden="true"></span>`;
+/** L-narożniki — shell / strefa / sekcja (FUI brackets). */
+function towerCorners(cls = "tower-corner") {
+  return `<span class="${cls} tl" aria-hidden="true"></span>
+    <span class="${cls} tr" aria-hidden="true"></span>
+    <span class="${cls} bl" aria-hidden="true"></span>
+    <span class="${cls} br" aria-hidden="true"></span>`;
+}
+
+/** Pionowa szyna indeksów (SCADA edge rail). */
+function towerIndexRail(count = 9) {
+  const marks = Array.from({ length: count }, (_, i) => {
+    const n = String(i).padStart(2, "0");
+    const major = i % 2 === 0 ? " is-major" : "";
+    return `<span class="fui-rail-mark${major}"><i></i><b>${n}</b></span>`;
+  }).join("");
+  return `<div class="fui-rail fui-rail--y" aria-hidden="true">${marks}</div>`;
+}
+
+/** Pozioma skala godzin wykresu. */
+function towerPlotXScale() {
+  return `<div class="fui-xscale" aria-hidden="true">
+    <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+  </div>`;
+}
+
+/** Pionowa skala wykresu (indeksy, nie wartości live). */
+function towerPlotYScale() {
+  return `<div class="fui-yscale" aria-hidden="true">
+    <span>MAX</span><span>·</span><span>·</span><span>MID</span><span>·</span><span>·</span><span>0</span>
+  </div>`;
+}
+
+function metricByLabel(metrics, label) {
+  return (metrics || []).find((m) => String(m.label || "").toUpperCase() === label) || null;
 }
 
 /**
- * Command tower — lewa strefa (nie karta).
- * Świadome odejście od .card: HUB ma być konsolą ops, nie siatką kart.
+ * Command tower — lewa strefa (gęsty FUI, nie pusta karta).
  * Kontrakt danych bez zmian (layout:"hero" + metryki).
  */
 function renderTowerHeroZone(collector) {
@@ -511,6 +543,9 @@ function renderTowerHeroZone(collector) {
   const primary = pickHeroPrimary(metrics);
   const statusMetrics = metrics.filter((m) => m.type === "status");
   const code = STATUS_CODE[status] || "ERR";
+  const today = metricByLabel(metrics, "TODAY");
+  const pct = metricByLabel(metrics, "% BLOCK");
+  const clients = metricByLabel(metrics, "CLIENTS");
 
   if (collector.error && !metrics.length) {
     return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
@@ -524,39 +559,119 @@ function renderTowerHeroZone(collector) {
 
   return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
     ${towerCorners()}
-    <header class="tower-band">
-      <span class="tower-band-id">CH.DNS</span>
-      <span class="tower-band-sep">//</span>
-      <span class="tower-band-name">${esc(collector.label).toUpperCase()}</span>
-      <span class="tower-band-sep">//</span>
-      <span class="tower-band-key">${label}</span>
-      <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
-    </header>
-    <div class="tower-readout" data-state="${esc(primary?.state || "")}">
-      <div class="tower-readout-value">${value}</div>
-      <div class="tower-readout-side">
-        <div class="tower-readout-tag">BLOCKED</div>
-        <div class="tower-readout-win">T−24H</div>
-        <div class="tower-readout-hash">0xA1</div>
+    <div class="fui-hatch" aria-hidden="true"></div>
+    ${towerIndexRail(9)}
+    <div class="tower-zone-inner">
+      <header class="tower-band">
+        <span class="tower-band-sec">SEC.01</span>
+        <span class="tower-band-sep">|</span>
+        <span class="tower-band-id">CH.DNS</span>
+        <span class="tower-band-sep">//</span>
+        <span class="tower-band-name">${esc(collector.label).toUpperCase()}</span>
+        <span class="tower-band-sep">//</span>
+        <span class="tower-band-key">${label}</span>
+        <span class="tower-band-meta">SYNC 10M</span>
+        <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
+      </header>
+
+      <div class="tower-section tower-section--readout" data-state="${esc(primary?.state || "")}">
+        ${towerCorners("sec-corner")}
+        <div class="tower-section-tag">PRI · READOUT</div>
+        <div class="tower-readout">
+          <div class="tower-readout-value">${value}</div>
+          <div class="tower-readout-side">
+            <div class="tower-readout-tag">BLOCKED</div>
+            <div class="tower-readout-win">T−24H</div>
+            <div class="tower-readout-hash">0xA1</div>
+            <div class="tower-readout-unit">COUNT</div>
+          </div>
+        </div>
+        <div class="tower-microstrip" aria-hidden="true">
+          <span class="tower-micro"><em>TODAY</em><b>${esc(today ? today.value : "—")}</b></span>
+          <span class="tower-micro"><em>%BLK</em><b>${esc(pct ? `${pct.value}%` : "—")}</b></span>
+          <span class="tower-micro"><em>CLI</em><b>${esc(clients ? clients.value : "—")}</b></span>
+          <span class="tower-micro"><em>WIN</em><b>24H</b></span>
+          <span class="tower-micro"><em>SRC</em><b>FTL</b></span>
+        </div>
       </div>
-    </div>
-    <div class="tower-plot">
-      <div class="tower-plot-head">
-        <span class="tower-plot-label">HIST · QUERY STREAM</span>
-        <span class="tower-plot-unit">24H / 10M BUCKET</span>
+
+      <div class="tower-section tower-section--plot">
+        ${towerCorners("sec-corner")}
+        <div class="tower-plot-head">
+          <span class="tower-plot-ch">CH.02</span>
+          <span class="tower-plot-label">HIST · QUERY STREAM</span>
+          <span class="tower-plot-unit">24H / 10M BUCKET · QPS TRACE</span>
+        </div>
+        <div class="tower-plot-body">
+          ${towerPlotYScale()}
+          <div class="tower-plot-main">
+            ${renderChart(collector.chart, { wide: true, dimmed: chartDimmed, compact: true })}
+            ${towerPlotXScale()}
+          </div>
+        </div>
       </div>
-      ${renderChart(collector.chart, { wide: true, dimmed: chartDimmed, compact: true })}
+
+      <footer class="tower-ops">
+        <div class="tower-ops-tag">ACT · BLOCK</div>
+        <div class="hero-status">${statusMetrics.map(renderBlockPlate).join("")}</div>
+        ${renderBlockActions(collector)}
+      </footer>
     </div>
-    <footer class="tower-ops">
-      <div class="hero-status">${statusMetrics.map(renderBlockPlate).join("")}</div>
-      ${renderBlockActions(collector)}
-    </footer>
   </section>`;
 }
 
+/** HUB spark: tylko CPU/RAM — bez TEMP (warn), żeby akcent został oliwkowy. */
+function towerSysSparkChart(chart) {
+  if (!chart || !Array.isArray(chart.series)) return null;
+  const series = chart.series.filter((s) => {
+    const role = s.role || "";
+    const label = String(s.label || "").toUpperCase();
+    return role === "accent" || role === "muted" || label === "CPU" || label === "RAM";
+  }).filter((s) => String(s.label || "").toUpperCase() !== "TEMP");
+  if (!series.length) return null;
+  return { ...chart, series };
+}
+
 /**
- * Command tower — prawa strefa: grube CPU/RAM + status płyta.
- * number/"34%" → meter w FE (bez zmiany collectora).
+ * Gęsty meter FUI: kanał, strefy WARN/CRIT, skala — bez zmiany API.
+ */
+function renderTowerMeter(metric, index) {
+  const pct = parsePercentValue(metric.value);
+  const state = metric.state || "";
+  const label = String(metric.label || "MET").toUpperCase();
+  const ch = `CH.${String(index + 1).padStart(2, "0")}`;
+  const ticks = Array.from({ length: 19 }, (_, i) => {
+    const major = i % 5 === 0 ? " is-major" : "";
+    return `<span class="meter-tick${major}"></span>`;
+  }).join("");
+  return `<div class="metric metric--meter meter-channel" data-state="${esc(state)}">
+    <div class="meter-channel-head">
+      <span class="meter-ch">${esc(ch)}</span>
+      <span class="meter-name">${esc(label)}</span>
+      <span class="meter-kind">%LOAD</span>
+      <span class="meter-value"><span class="meter-num">${pct}</span><span class="meter-unit">%</span></span>
+    </div>
+    <div class="meter-track">
+      <div class="meter-fill" data-state="${esc(state)}" style="width:${pct}%"></div>
+      <div class="meter-zones" aria-hidden="true">
+        <span class="meter-zone meter-zone--warn" style="left:70%"></span>
+        <span class="meter-zone meter-zone--crit" style="left:90%"></span>
+      </div>
+      <div class="meter-ticks" aria-hidden="true">${ticks}</div>
+    </div>
+    <div class="meter-scale" aria-hidden="true">
+      <span>0</span><span>25</span><span>50</span><span>70</span><span>90</span><span>100</span>
+    </div>
+    <div class="meter-foot" aria-hidden="true">
+      <span>NOM · OK&lt;70</span>
+      <span>WARN ≥70</span>
+      <span>CRIT ≥90</span>
+    </div>
+  </div>`;
+}
+
+/**
+ * Command tower — prawa strefa: kanały CPU/RAM + płyta statusu.
  */
 function renderTowerMetersZone(collector, overallStatus) {
   const status = collector.status || "error";
@@ -572,40 +687,75 @@ function renderTowerMetersZone(collector, overallStatus) {
     </section>`;
   }
 
-  const meters = metrics
-    .filter((m) => m.type === "number" || m.type === "percent" || m.type === "bar")
-    .map((m) => renderMetric({ ...m, type: "meter" }))
-    .join("");
+  const meterMetrics = metrics.filter(
+    (m) => m.type === "number" || m.type === "percent" || m.type === "bar",
+  );
+  const meters = meterMetrics.map((m, i) => renderTowerMeter(m, i)).join("");
 
   return `<section class="tower-zone tower-zone--meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
     ${towerCorners()}
-    <header class="tower-band">
-      <span class="tower-band-id">CH.SYS</span>
-      <span class="tower-band-sep">//</span>
-      <span class="tower-band-name">LOAD</span>
-      <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
-    </header>
-    <div class="tower-meters">
-      ${meters || `<div class="empty-state">no meters</div>`}
-    </div>
-    <div class="tower-plate" data-status="${esc(overallKey)}">
-      <div class="tower-plate-row">
-        <span class="tower-plate-k">NODE</span>
-        <span class="tower-plate-v">MOTHER-BASE</span>
+    <div class="fui-hatch" aria-hidden="true"></div>
+    ${towerIndexRail(7)}
+    <div class="tower-zone-inner">
+      <header class="tower-band">
+        <span class="tower-band-sec">SEC.02</span>
+        <span class="tower-band-sep">|</span>
+        <span class="tower-band-id">CH.SYS</span>
+        <span class="tower-band-sep">//</span>
+        <span class="tower-band-name">LOAD</span>
+        <span class="tower-band-meta">POLL 5S</span>
+        <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
+      </header>
+      <div class="tower-section tower-section--meters">
+        ${towerCorners("sec-corner")}
+        <div class="tower-section-tag">PRI · TELEMETRY</div>
+        <div class="tower-meters">
+          ${meters || `<div class="empty-state">no meters</div>`}
+        </div>
+        <div class="tower-spark">
+          <div class="tower-spark-head">
+            <span class="tower-plot-ch">CH.03</span>
+            <span>TRACE · CPU/RAM</span>
+            <span class="tower-spark-unit">~3M WINDOW</span>
+          </div>
+          <div class="tower-spark-legend" aria-hidden="true">
+            <span class="lg-accent">CPU</span>
+            <span class="lg-muted">RAM</span>
+          </div>
+          ${renderChart(towerSysSparkChart(collector.chart), { wide: true, compact: true, bare: true })}
+        </div>
       </div>
-      <div class="tower-plate-row">
-        <span class="tower-plate-k">STATE</span>
-        <span class="tower-plate-v tower-plate-state">${esc(overall)}</span>
-      </div>
-      <div class="tower-plate-row">
-        <span class="tower-plate-k">LINK</span>
-        <span class="tower-plate-v">127.0.0.1</span>
+      <div class="tower-plate" data-status="${esc(overallKey)}">
+        ${towerCorners("sec-corner")}
+        <div class="tower-plate-head">
+          <span>PLT · NODE</span>
+          <span class="tower-plate-id">ID MB-01</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">NODE</span>
+          <span class="tower-plate-v">MOTHER-BASE</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">STATE</span>
+          <span class="tower-plate-v tower-plate-state">${esc(overall)}</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">LINK</span>
+          <span class="tower-plate-v">127.0.0.1</span>
+        </div>
+        <div class="tower-plate-row">
+          <span class="tower-plate-k">BUS</span>
+          <span class="tower-plate-v">HUB/OPS</span>
+        </div>
+        <div class="tower-plate-foot" aria-hidden="true">
+          <span>CRC OK</span><span>AUTH LOCAL</span><span>MODE LIVE</span>
+        </div>
       </div>
     </div>
   </section>`;
 }
 
-/** HUB = jedna konsola tower (strefy + szyna), nie siatka kart. */
+/** HUB = jedna konsola tower (strefy + szyna), gęsty FUI. */
 function renderHubTower(data) {
   const list = data.collectors || [];
   const hero = list.find((c) => (c.layout || "default") === "hero") || null;
@@ -619,16 +769,24 @@ function renderHubTower(data) {
   const right = system && (system.metrics || []).length
     ? renderTowerMetersZone(system, data.status)
     : `<section class="tower-zone tower-zone--meters"><div class="empty-state">sys offline</div></section>`;
+
+  const spine = Array.from({ length: 11 }, (_, i) => {
+    const n = String(i).padStart(2, "0");
+    return `<span class="tower-spine-tick${i % 2 === 0 ? " is-major" : ""}"><i></i><b>${n}</b></span>`;
+  }).join("");
+
   return `<div class="tower" data-status="${esc(data.status || "error")}">
-    ${left}
-    <div class="tower-spine" aria-hidden="true">
-      <span class="tower-spine-tick"></span>
-      <span class="tower-spine-tick"></span>
-      <span class="tower-spine-tick"></span>
-      <span class="tower-spine-tick"></span>
-      <span class="tower-spine-tick"></span>
+    ${towerCorners("tower-frame-corner")}
+    <div class="tower-mast" aria-hidden="true">
+      <span>MB-OPS</span><span>//</span><span>COMMAND TOWER</span><span>//</span>
+      <span>LAYOUT A</span><span class="tower-mast-gap"></span>
+      <span>BUS LIVE</span><span>·</span><span>OLED 1024×600</span>
     </div>
-    ${right}
+    <div class="tower-body">
+      ${left}
+      <div class="tower-spine" aria-hidden="true">${spine}</div>
+      ${right}
+    </div>
   </div>`;
 }
 
