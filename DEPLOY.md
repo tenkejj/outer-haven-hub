@@ -71,3 +71,53 @@ sudo systemctl restart outer-haven-hub
 ```
 
 Confirm: `curl -s http://127.0.0.1:8090/api/dashboard | head` and open `#hub` on the panel.
+
+## 6. Offline update (Pi cannot reach GitHub)
+
+When `git fetch` on the Pi fails with `Could not resolve host: github.com`, push files from a laptop that can reach both GitHub and the Pi (e.g. `192.168.1.201`).
+
+### A. Laptop: fetch PR branch + rsync frontend
+
+```bash
+# on laptop
+cd ~/src   # or wherever you keep clones
+git clone https://github.com/tenkejj/outer-haven-hub.git   # skip if already cloned
+cd outer-haven-hub
+git fetch origin
+git checkout cursor/command-tower-hub-0813
+git pull --ff-only origin cursor/command-tower-hub-0813
+
+# whole frontend (HTML/CSS/JS + fonts) → Pi
+rsync -av --delete \
+  ./frontend/ \
+  pi@192.168.1.201:~/outer-haven-hub/frontend/
+```
+
+`--delete` removes obsolete fonts (e.g. old B612) that the PR dropped. Omit it if you prefer a merge-only copy.
+
+### B. On the Pi: restart hub + bust kiosk cache
+
+```bash
+# SSH from laptop, or on the panel console:
+ssh pi@192.168.1.201
+sudo systemctl restart outer-haven-hub
+# Chromium kiosk often keeps old CSS — restart the kiosk session / Chromium
+# (exact command depends on how you startx; e.g. killall chromium && …)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/
+# expect 200; open #hub and hard-refresh if needed
+```
+
+### C. Optional: why GitHub DNS fails on the Pi
+
+```bash
+# on Pi
+ping -c 2 8.8.8.8          # IP works? → network OK, DNS broken
+ping -c 2 github.com       # fails if resolvers broken
+cat /etc/resolv.conf
+resolvectl status 2>/dev/null || true
+# fix is usually: set a working DNS (router, 1.1.1.1 / 8.8.8.8) in
+# /etc/systemd/resolved.conf or dhcpcd / NetworkManager, then:
+# sudo systemctl restart systemd-resolved
+```
+
+Until DNS works, prefer the laptop→Pi rsync path above for frontend rollouts.
