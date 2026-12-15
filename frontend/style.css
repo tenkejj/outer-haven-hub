@@ -815,11 +815,20 @@ body {
   font-size: 100px;
   font-weight: 700;
   line-height: 0.85;
-  /* B612 mono punctuation is wide — pull glyphs together for “3.4K”. */
-  letter-spacing: -0.06em;
+  letter-spacing: -0.02em;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
+}
+
+/* Zwężone `.` / `:` — B612 daje im pełną szerokość mono. */
+.digit-punct {
+  display: inline-block;
+  width: 0.32em;
+  margin: 0 -0.02em;
+  text-align: center;
+  letter-spacing: 0;
+  overflow: hidden;
 }
 
 .tower-section--readout[data-state="warning"] .tower-readout-value { color: var(--warn); }

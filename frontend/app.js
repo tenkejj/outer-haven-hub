@@ -70,7 +70,8 @@ window.addEventListener("orientationchange", scaleKioskViewport);
 
 function tickClock() {
   const now = new Date();
-  clockTimeEl.textContent = now.toLocaleTimeString("pl-PL", { hour12: false });
+  const time = now.toLocaleTimeString("pl-PL", { hour12: false });
+  clockTimeEl.innerHTML = formatDigitsHtml(time);
   clockDateEl.textContent = now.toLocaleDateString("pl-PL", {
     weekday: "short",
     day: "2-digit",
@@ -87,6 +88,11 @@ function esc(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+/** B612 mono: `.` / `:` zajmują pełną szerokość glifu — zwężamy w readoucie. */
+function formatDigitsHtml(value) {
+  return esc(value).replace(/([.:])/g, '<span class="digit-punct">$1</span>');
 }
 
 function showToast(message, kind = "ok") {
@@ -554,7 +560,7 @@ function renderTowerHeroZone(collector) {
     </section>`;
   }
 
-  const value = primary ? esc(primary.value) : "—";
+  const valueHtml = primary ? formatDigitsHtml(primary.value) : "—";
   const label = primary ? esc(primary.label) : "BLOCKED";
 
   return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
@@ -578,7 +584,7 @@ function renderTowerHeroZone(collector) {
         ${towerCorners("sec-corner")}
         <div class="tower-section-tag">PRI · READOUT</div>
         <div class="tower-readout">
-          <div class="tower-readout-value">${value}</div>
+          <div class="tower-readout-value">${valueHtml}</div>
           <div class="tower-readout-side">
             <div class="tower-readout-tag">BLOCKED</div>
             <div class="tower-readout-win">T−24H</div>
