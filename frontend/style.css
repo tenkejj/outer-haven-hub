@@ -354,13 +354,219 @@ body {
   min-width: 0;
   min-height: 0;
   display: grid;
-  /* Lekko więcej miejsca na dolne wykresy; liczby nie dominują */
+  /* Legacy 3×2 — HUB używa .dashboard-grid--tower (Command tower). */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: 1.15fr 1.15fr;
   gap: 8px;
   align-content: stretch;
   justify-content: stretch;
 }
+
+/* ---------- HUB A · Command tower ----------
+   Pełna wysokość view: lewa = gigant BLOCKED + wykres 24h;
+   prawa = grube CPU/RAM + linia statusu. Bez siatki 3×2. */
+
+#dashboard-grid.dashboard-grid--tower {
+  grid-template-columns: 1.4fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.card--tower-hero {
+  padding: 10px 12px 8px;
+  min-height: 0;
+}
+
+.card--tower-meters {
+  min-height: 0;
+  padding: 10px 12px 8px;
+}
+
+.card-head--tower {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+}
+
+.card-body--tower-hero {
+  display: flex !important;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-left: 4px;
+}
+
+.tower-hero-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tower-primary {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 2px 2px 0;
+}
+
+.tower-primary-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+
+.tower-primary-value {
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.tower-primary[data-state="warning"] .tower-primary-value { color: var(--warn); }
+.tower-primary[data-state="error"] .tower-primary-value { color: var(--error); }
+
+.tower-primary-caption {
+  margin-top: 4px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.tower-hero-chart {
+  flex: 1 1 140px;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+}
+
+.tower-hero-chart .chart-wrap--wide {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Tower: zwarta legenda — nie koliduje z rail OFF/ON pod spodem. */
+.tower-hero-chart .chart-legend {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 8px 14px;
+  margin-bottom: 4px;
+  font-size: 10px;
+}
+
+.tower-hero-chart .chart-legend-row {
+  width: auto;
+}
+
+.tower-hero-chart .chart-wrap--wide .chart {
+  flex: 1 1 auto;
+  min-height: 110px;
+  height: auto;
+}
+
+.card--tower-hero .hero-rail {
+  margin-top: auto;
+  flex-shrink: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.card-body--tower-meters {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-left: 4px;
+}
+
+.tower-meters {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 18px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  padding: 12px 4px 8px;
+  border-left: 1px solid var(--line);
+  margin-left: 2px;
+  padding-left: 14px;
+}
+
+.metric--meter {
+  width: 100%;
+  min-width: 0;
+}
+
+.meter-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.meter-meta .metric-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+}
+
+.meter-meta .metric-value {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric--meter[data-state="warning"] .meter-meta .metric-value { color: var(--warn); }
+.metric--meter[data-state="error"] .meter-meta .metric-value { color: var(--error); }
+
+/* Gruby tor — czytelny z dystansu (nie 6–12px jak zwykły .bar-track). */
+.meter-track {
+  height: 18px;
+  background: #0a0a09;
+  border: 1px solid var(--line-hi);
+}
+
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+}
+
+.meter-fill[data-state="warning"] { background: var(--warn); }
+.meter-fill[data-state="error"] { background: var(--error); }
+
+.tower-status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.tower-status-tag { color: var(--text-dim); }
+.tower-status-sep { color: var(--accent); opacity: 0.7; }
+.tower-status-word { color: var(--ok); font-weight: 700; }
+.tower-status-word[data-status="warning"] { color: var(--warn); }
+.tower-status-word[data-status="error"] { color: var(--error); }
+.tower-status-word[data-status="ok"] { color: var(--ok); }
 
 .svc-grid,
 .media-grid {
@@ -467,10 +673,19 @@ body {
   overflow: hidden;
 }
 
-/* Karta hero (Pi-hole) — pełna szerokość; liczby | wykres bok obok */
+/* Karta hero (Pi-hole) — pełna szerokość na DNS; HUB tower = jedna kolumna. */
 .card--hero {
   grid-column: 1 / -1;
   padding: 12px 14px 10px;
+}
+
+/* Wyższa specyficzność niż .card--hero — inaczej hero spanuje obie kolumny tower. */
+#dashboard-grid.dashboard-grid--tower .card--tower-hero {
+  grid-column: 1 / 2;
+}
+
+#dashboard-grid.dashboard-grid--tower .card--tower-meters {
+  grid-column: 2 / 3;
 }
 
 .card--hero .card-title {

@@ -10,9 +10,12 @@ const STATUS_CODE = { ok: "OK", warning: "WARN", error: "ERR" };
 const STATUS_LABEL = { ok: "ONLINE", warning: "CAUTION", error: "ALERT" };
 const CHART_MAX_POINTS = 48;
 const PAGES = ["hub", "dns", "net", "disk", "sys", "svc", "media"];
-const HUB_SYSTEM_LABELS = new Set(["CPU", "RAM", "TEMP"]);
+/* HUB Command tower: tylko CPU/RAM jako grube metry — TEMP zostaje na SYS. */
+const HUB_SYSTEM_LABELS = new Set(["CPU", "RAM"]);
 const SYS_EXTRA_LABELS = new Set(["CPU", "RAM", "TEMP", "LOAD", "SWAP", "THRTL"]);
 const NET_LAN_LABELS = new Set(["IFACE", "NET IN", "NET OUT"]);
+/* Hero tower: preferowana metryka „główna” (czytelność z dystansu). */
+const HERO_PRIMARY_LABELS = ["BLOCKED", "BLOCK"];
 
 const grid = document.getElementById("dashboard-grid");
 const dnsGrid = document.getElementById("dns-grid");
@@ -156,6 +159,18 @@ function renderMetric(metric) {
     </div>`;
   }
 
+  /* Gruby pasek Command tower — ten sam kontrakt co number/"34%", bez zmiany API. */
+  if (type === "meter") {
+    const pct = parsePercentValue(metric.value);
+    return `<div class="metric metric--meter" data-state="${esc(state)}">
+      <div class="meter-meta">
+        <span class="metric-label">${label}</span>
+        <span class="metric-value">${pct}%</span>
+      </div>
+      <div class="meter-track"><div class="meter-fill" data-state="${esc(state)}" style="width:${pct}%"></div></div>
+    </div>`;
+  }
+
   if (type === "status") {
     return `<div class="metric metric--status" data-state="${esc(state)}">
       <span class="mark" data-state="${esc(state || "muted")}"></span>
@@ -168,6 +183,30 @@ function renderMetric(metric) {
     <span class="metric-label">${label}</span>
     <span class="metric-value">${value}</span>
   </div>`;
+}
+
+/** Wyciąga 0–100 z value typu "34%" / 34 / "34" — bez zmian w collectorze. */
+function parsePercentValue(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(0, Math.min(100, Math.round(value)));
+  }
+  const m = String(value ?? "").match(/-?[\d.]+/);
+  if (!m) return 0;
+  return Math.max(0, Math.min(100, Math.round(Number(m[0]))));
+}
+
+/**
+ * Główna liczba karty hero (Command tower): preferuj etykietę BLOCKED,
+ * inaczej pierwszą number/percent. Reszta metryk idzie na stronę DNS.
+ */
+function pickHeroPrimary(metrics) {
+  const nums = (metrics || []).filter((m) => m.type === "number" || m.type === "percent");
+  if (!nums.length) return null;
+  for (const want of HERO_PRIMARY_LABELS) {
+    const hit = nums.find((m) => String(m.label || "").toUpperCase() === want);
+    if (hit) return hit;
+  }
+  return nums[0];
 }
 
 /** Hero Pi-hole: status BLOCK — LED + jedno słowo (BLOCKING / PAUSED). */
@@ -445,6 +484,115 @@ function renderToolActions(collector) {
 
 /* ---------- karta ---------- */
 
+/**
+ * Command tower — lewa kolumna HUB.
+ * Odstępstwo od starego hero (metryki | wykres bok-obok): jedna gigantyczna
+ * liczba + wykres pod spodem. Nadal layout:"hero" z kontraktu — bez nowego
+ * pola w collectorze; wariant „tower” to decyzja warstwy HUB.
+ */
+function renderTowerHeroCard(collector, index) {
+  const status = collector.status || "error";
+  const metrics = collector.metrics || [];
+  const idx = String(index + 1).padStart(2, "0");
+  const chartDimmed = status === "warning";
+  const primary = pickHeroPrimary(metrics);
+  const statusMetrics = metrics.filter((m) => m.type === "status");
+
+  let body = "";
+  if (collector.error && !metrics.length) {
+    body = `<div class="card-error">${esc(collector.error)}</div>`;
+  } else {
+    const primaryHtml = primary
+      ? `<div class="tower-primary" data-state="${esc(primary.state || "")}">
+          <div class="tower-primary-label">${esc(collector.label)} · ${esc(primary.label)}</div>
+          <div class="tower-primary-value">${esc(primary.value)}</div>
+          <div class="tower-primary-caption">last 24h</div>
+        </div>`
+      : "";
+    body = `
+      <div class="tower-hero-stack">
+        ${primaryHtml}
+        <div class="tower-hero-chart">${renderChart(collector.chart, { wide: true, dimmed: chartDimmed })}</div>
+        <div class="hero-rail">
+          <div class="hero-status">${statusMetrics.map(renderBlockPlate).join("")}</div>
+          ${renderBlockActions(collector)}
+        </div>
+      </div>`;
+    if (collector.error) {
+      body += `<div class="card-error">${esc(collector.error)}</div>`;
+    }
+  }
+
+  return `<article class="card card--hero card--tower-hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+    <header class="card-head card-head--tower">
+      <span class="card-index">0x${idx}</span>
+      <span class="card-title">${esc(collector.label)}</span>
+      <span class="card-code">${STATUS_CODE[status] || "ERR"}</span>
+    </header>
+    <div class="card-body card-body--tower-hero">${body}</div>
+  </article>`;
+}
+
+/**
+ * Command tower — prawa kolumna: grube CPU/RAM.
+ * number/"34%" → meter w FE (kontrakt bez zmian; type "bar" też działa).
+ */
+function renderTowerMetersCard(collector, index, overallStatus) {
+  const status = collector.status || "error";
+  const metrics = collector.metrics || [];
+  const idx = String(index + 1).padStart(2, "0");
+  const overall = STATUS_LABEL[overallStatus] || STATUS_LABEL[status] || "—";
+
+  let body = "";
+  if (collector.error && !metrics.length) {
+    body = `<div class="card-error">${esc(collector.error)}</div>`;
+  } else {
+    const meters = metrics
+      .filter((m) => m.type === "number" || m.type === "percent" || m.type === "bar")
+      .map((m) => renderMetric({ ...m, type: "meter" }))
+      .join("");
+    body = `<div class="tower-meters">
+      ${meters || `<div class="empty-state">no meters</div>`}
+      <div class="tower-status-line">
+        <span class="tower-status-tag">MOTHER-BASE</span>
+        <span class="tower-status-sep">·</span>
+        <span class="tower-status-word" data-status="${esc(overallStatus || status)}">${esc(overall)}</span>
+      </div>
+    </div>`;
+    if (collector.error) {
+      body += `<div class="card-error">${esc(collector.error)}</div>`;
+    }
+  }
+
+  return `<article class="card card--tower-meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+    <header class="card-head card-head--tower">
+      <span class="card-index">0x${idx}</span>
+      <span class="card-title">${esc(collector.label)}</span>
+      <span class="card-code">${STATUS_CODE[status] || "ERR"}</span>
+    </header>
+    <div class="card-body card-body--tower-meters">${body}</div>
+  </article>`;
+}
+
+/** HUB Command tower: hero (layout:hero) + metry systemowe; reszta na innych tabach. */
+function renderHubTower(data) {
+  const list = data.collectors || [];
+  const hero = list.find((c) => (c.layout || "default") === "hero") || null;
+  const system = withMetrics(findCollector(data, "system"), HUB_SYSTEM_LABELS);
+  const parts = [];
+  let idx = 0;
+  if (hero) {
+    parts.push(renderTowerHeroCard(hero, idx++));
+  }
+  if (system && (system.metrics || []).length) {
+    parts.push(renderTowerMetersCard(system, idx++, data.status));
+  }
+  if (!parts.length) {
+    return `<div class="empty-state">no active modules</div>`;
+  }
+  return parts.join("");
+}
+
 function renderCard(collector, index) {
   const status = collector.status || "error";
   const metrics = collector.metrics || [];
@@ -464,6 +612,7 @@ function renderCard(collector, index) {
   if (collector.error && !metrics.length) {
     body = `<div class="card-error">${esc(collector.error)}</div>`;
   } else if (isHero) {
+    /* DNS / fokus: pełny hero (wszystkie metryki + wykres) — HUB używa tower. */
     const blockHtml = renderBlockActions(collector);
     const left = `
       <div class="hero-left">
@@ -628,7 +777,7 @@ function renderFocusCollector(container, collector, emptyMsg) {
     container.innerHTML = `<div class="empty-state">${esc(collector.error)}</div>`;
     return;
   }
-  container.innerHTML = renderCard(collector);
+  container.innerHTML = renderCard(collector, 0);
 }
 
 function renderDnsView(data) {
@@ -675,7 +824,7 @@ function renderLanCard(systemCollector) {
     icon: "cpu",
     chart: null,
     actions: [],
-  });
+  }, 1);
 }
 
 function renderNetView(data) {
@@ -689,7 +838,7 @@ function renderNetView(data) {
       : `LAN · ${iface}`;
   }
   const parts = [];
-  if (vpn) parts.push(renderCard(vpn));
+  if (vpn) parts.push(renderCard(vpn, 0));
   else parts.push(`<div class="empty-state">vpn offline</div>`);
   parts.push(renderLanCard(sys));
   netGrid.innerHTML = parts.join("");
@@ -737,13 +886,10 @@ function setPage(page, options = {}) {
 function paintPage(data) {
   const svc = servicesCollector(data);
   if (currentPage === "hub") {
-    const collectors = (data.collectors || [])
-      .filter((c) => c.id !== "services")
-      .map((c) => (c.id === "system" ? withMetrics(c, HUB_SYSTEM_LABELS) : c));
-    if (!collectors.length) {
-      grid.innerHTML = `<div class="empty-state">no active modules</div>`;
-    } else {
-      grid.innerHTML = collectors.map(renderCard).join("");
+    /* Layout A · Command tower — hero metrics only (BLOCKED + CPU/RAM). */
+    if (grid) {
+      grid.classList.add("dashboard-grid--tower");
+      grid.innerHTML = renderHubTower(data);
     }
   } else if (currentPage === "dns") {
     renderDnsView(data);
