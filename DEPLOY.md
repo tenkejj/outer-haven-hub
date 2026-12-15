@@ -48,3 +48,26 @@ chromium --kiosk --noerrdialogs --disable-infobars http://127.0.0.1:8090/
 ```
 
 No fixed `--window-size`; use the display resolution.
+
+## 5. Update / rollout (existing install)
+
+On `mother-base` (paths assume `pi` → `/home/pi/outer-haven-hub`):
+
+```bash
+cd ~/outer-haven-hub
+git fetch origin
+# after PR merge into master:
+git checkout master && git pull --ff-only origin master
+# or to try the PR branch before merge:
+# git checkout cursor/command-tower-hub-0813 && git pull --ff-only
+
+# frontend-only (CSS/fonts/JS): restart is enough for StaticFiles;
+# Chromium kiosk often caches CSS — hard-refresh or restart the browser.
+sudo systemctl restart outer-haven-hub
+
+# if backend deps changed:
+# cd ~/outer-haven-hub/backend && .venv/bin/pip install -r requirements.txt
+# sudo systemctl restart outer-haven-hub
+```
+
+Confirm: `curl -s http://127.0.0.1:8090/api/dashboard | head` and open `#hub` on the panel.
