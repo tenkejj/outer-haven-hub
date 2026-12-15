@@ -35,11 +35,18 @@
   font-display: swap;
 }
 
-/* Display — Share Tech Mono: szeroki HUD readout (BLOCKED). */
+/* Digits — B612 Mono (Airbus/cockpit): dystans + industrial, nie Share Tech. */
 @font-face {
-  font-family: "OH Display";
-  src: url("fonts/ShareTechMono-Regular.ttf") format("truetype");
+  font-family: "OH Digits";
+  src: url("fonts/B612Mono-Regular.ttf") format("truetype");
   font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OH Digits";
+  src: url("fonts/B612Mono-Bold.ttf") format("truetype");
+  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
@@ -60,7 +67,8 @@
   --ok: #6e8f58;
   --muted: #3a4e5c;
   --font: "OH UI", "IBM Plex Mono", "Cascadia Mono", "Consolas", monospace;
-  --font-display: "OH Display", "Share Tech Mono", var(--font);
+  /* Tylko liczby (BLOCKED, metry, zegar) — B612 Bold czytelny z dystansu. */
+  --font-digits: "OH Digits", "B612 Mono", var(--font);
   --touch: 44px;
   --design-w: 1024px;
   --design-h: 600px;
@@ -215,10 +223,10 @@ body {
 .clock { text-align: right; line-height: 1.05; }
 
 .clock-time {
-  font-family: var(--font-display);
+  font-family: var(--font-digits);
   font-size: 26px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
 }
@@ -234,9 +242,9 @@ body {
   min-width: 76px;
   padding: 9px 10px;
   text-align: center;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 400;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0.2em;
   border: 2px solid var(--line-hi);
   background: #060b10;
@@ -803,11 +811,12 @@ body {
 
 .tower-readout-value,
 .tower-section--readout[data-state] .tower-readout-value {
-  font-family: var(--font-display);
-  font-size: 96px;
-  font-weight: 400;
-  line-height: 0.82;
-  letter-spacing: 0.01em;
+  font-family: var(--font-digits);
+  font-size: 100px;
+  font-weight: 700;
+  line-height: 0.85;
+  /* B612 mono punctuation is wide — pull glyphs together for “3.4K”. */
+  letter-spacing: -0.06em;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
@@ -827,8 +836,9 @@ body {
 }
 
 .tower-readout-tag {
-  font-family: var(--font-display);
-  font-size: 14px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0.28em;
   color: var(--text-hi);
 }
@@ -869,7 +879,8 @@ body {
   font-weight: 500;
 }
 .tower-micro b {
-  font-weight: 600;
+  font-family: var(--font-digits);
+  font-weight: 700;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
 }
@@ -1085,10 +1096,10 @@ body {
 .meter-kind { color: var(--muted); }
 .meter-channel-head .meter-value {
   margin-left: auto;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 400;
-  letter-spacing: 0.02em;
+  font-family: var(--font-digits);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
   color: var(--text-hi);
   line-height: 1;
   font-variant-numeric: tabular-nums;
