@@ -159,15 +159,21 @@ function renderMetric(metric) {
     </div>`;
   }
 
-  /* Gruby pasek Command tower — ten sam kontrakt co number/"34%", bez zmiany API. */
+  /* Gruby pasek Command tower — number/"34%" → meter (bez zmiany API). */
   if (type === "meter") {
     const pct = parsePercentValue(metric.value);
+    // 9 kresek = podział 10% — SCADA ticks, nie gradient.
+    const ticks = Array.from({ length: 9 }, () => "<span></span>").join("");
     return `<div class="metric metric--meter" data-state="${esc(state)}">
       <div class="meter-meta">
         <span class="metric-label">${label}</span>
-        <span class="metric-value">${pct}%</span>
+        <span class="metric-value"><span class="meter-num">${pct}</span><span class="meter-unit">%</span></span>
       </div>
-      <div class="meter-track"><div class="meter-fill" data-state="${esc(state)}" style="width:${pct}%"></div></div>
+      <div class="meter-track">
+        <div class="meter-fill" data-state="${esc(state)}" style="width:${pct}%"></div>
+        <div class="meter-ticks" aria-hidden="true">${ticks}</div>
+      </div>
+      <div class="meter-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
     </div>`;
   }
 
@@ -391,14 +397,15 @@ function renderChart(chart, options = {}) {
 
   if (!plot) return "";
 
-  const title = chart.title
+  const compact = Boolean(options.compact);
+  const title = !compact && chart.title
     ? `<div class="chart-title">${esc(chart.title)}</div>`
     : "";
-  const caption = chart.caption
+  const caption = !compact && chart.caption
     ? `<div class="chart-caption">${esc(chart.caption)}</div>`
     : "";
 
-  return `<div class="chart-wrap${wide ? " chart-wrap--wide" : ""}${dimmed ? " chart-wrap--dim" : ""}" aria-hidden="true">
+  return `<div class="chart-wrap${wide ? " chart-wrap--wide" : ""}${dimmed ? " chart-wrap--dim" : ""}${compact ? " chart-wrap--compact" : ""}" aria-hidden="true">
     ${title}
     ${caption}
     <div class="chart-legend">${chartLegend(series)}</div>
@@ -484,113 +491,145 @@ function renderToolActions(collector) {
 
 /* ---------- karta ---------- */
 
+/** L-narożniki strefy tower — ten sam idiom co shell, lokalnie na panelu. */
+function towerCorners() {
+  return `<span class="tower-corner tl" aria-hidden="true"></span>
+    <span class="tower-corner tr" aria-hidden="true"></span>
+    <span class="tower-corner bl" aria-hidden="true"></span>
+    <span class="tower-corner br" aria-hidden="true"></span>`;
+}
+
 /**
- * Command tower — lewa kolumna HUB.
- * Odstępstwo od starego hero (metryki | wykres bok-obok): jedna gigantyczna
- * liczba + wykres pod spodem. Nadal layout:"hero" z kontraktu — bez nowego
- * pola w collectorze; wariant „tower” to decyzja warstwy HUB.
+ * Command tower — lewa strefa (nie karta).
+ * Świadome odejście od .card: HUB ma być konsolą ops, nie siatką kart.
+ * Kontrakt danych bez zmian (layout:"hero" + metryki).
  */
-function renderTowerHeroCard(collector, index) {
+function renderTowerHeroZone(collector) {
   const status = collector.status || "error";
   const metrics = collector.metrics || [];
-  const idx = String(index + 1).padStart(2, "0");
   const chartDimmed = status === "warning";
   const primary = pickHeroPrimary(metrics);
   const statusMetrics = metrics.filter((m) => m.type === "status");
+  const code = STATUS_CODE[status] || "ERR";
 
-  let body = "";
   if (collector.error && !metrics.length) {
-    body = `<div class="card-error">${esc(collector.error)}</div>`;
-  } else {
-    const primaryHtml = primary
-      ? `<div class="tower-primary" data-state="${esc(primary.state || "")}">
-          <div class="tower-primary-label">${esc(collector.label)} · ${esc(primary.label)}</div>
-          <div class="tower-primary-value">${esc(primary.value)}</div>
-          <div class="tower-primary-caption">last 24h</div>
-        </div>`
-      : "";
-    body = `
-      <div class="tower-hero-stack">
-        ${primaryHtml}
-        <div class="tower-hero-chart">${renderChart(collector.chart, { wide: true, dimmed: chartDimmed })}</div>
-        <div class="hero-rail">
-          <div class="hero-status">${statusMetrics.map(renderBlockPlate).join("")}</div>
-          ${renderBlockActions(collector)}
-        </div>
-      </div>`;
-    if (collector.error) {
-      body += `<div class="card-error">${esc(collector.error)}</div>`;
-    }
+    return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+      ${towerCorners()}
+      <div class="card-error">${esc(collector.error)}</div>
+    </section>`;
   }
 
-  return `<article class="card card--hero card--tower-hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
-    <header class="card-head card-head--tower">
-      <span class="card-index">0x${idx}</span>
-      <span class="card-title">${esc(collector.label)}</span>
-      <span class="card-code">${STATUS_CODE[status] || "ERR"}</span>
+  const value = primary ? esc(primary.value) : "—";
+  const label = primary ? esc(primary.label) : "BLOCKED";
+
+  return `<section class="tower-zone tower-zone--hero" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+    ${towerCorners()}
+    <header class="tower-band">
+      <span class="tower-band-id">CH.DNS</span>
+      <span class="tower-band-sep">//</span>
+      <span class="tower-band-name">${esc(collector.label).toUpperCase()}</span>
+      <span class="tower-band-sep">//</span>
+      <span class="tower-band-key">${label}</span>
+      <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
     </header>
-    <div class="card-body card-body--tower-hero">${body}</div>
-  </article>`;
+    <div class="tower-readout" data-state="${esc(primary?.state || "")}">
+      <div class="tower-readout-value">${value}</div>
+      <div class="tower-readout-side">
+        <div class="tower-readout-tag">BLOCKED</div>
+        <div class="tower-readout-win">T−24H</div>
+        <div class="tower-readout-hash">0xA1</div>
+      </div>
+    </div>
+    <div class="tower-plot">
+      <div class="tower-plot-head">
+        <span class="tower-plot-label">HIST · QUERY STREAM</span>
+        <span class="tower-plot-unit">24H / 10M BUCKET</span>
+      </div>
+      ${renderChart(collector.chart, { wide: true, dimmed: chartDimmed, compact: true })}
+    </div>
+    <footer class="tower-ops">
+      <div class="hero-status">${statusMetrics.map(renderBlockPlate).join("")}</div>
+      ${renderBlockActions(collector)}
+    </footer>
+  </section>`;
 }
 
 /**
- * Command tower — prawa kolumna: grube CPU/RAM.
- * number/"34%" → meter w FE (kontrakt bez zmian; type "bar" też działa).
+ * Command tower — prawa strefa: grube CPU/RAM + status płyta.
+ * number/"34%" → meter w FE (bez zmiany collectora).
  */
-function renderTowerMetersCard(collector, index, overallStatus) {
+function renderTowerMetersZone(collector, overallStatus) {
   const status = collector.status || "error";
   const metrics = collector.metrics || [];
-  const idx = String(index + 1).padStart(2, "0");
-  const overall = STATUS_LABEL[overallStatus] || STATUS_LABEL[status] || "—";
+  const code = STATUS_CODE[status] || "ERR";
+  const overallKey = STATUS_LABEL[overallStatus] ? overallStatus : status;
+  const overall = STATUS_LABEL[overallKey] || "—";
 
-  let body = "";
   if (collector.error && !metrics.length) {
-    body = `<div class="card-error">${esc(collector.error)}</div>`;
-  } else {
-    const meters = metrics
-      .filter((m) => m.type === "number" || m.type === "percent" || m.type === "bar")
-      .map((m) => renderMetric({ ...m, type: "meter" }))
-      .join("");
-    body = `<div class="tower-meters">
-      ${meters || `<div class="empty-state">no meters</div>`}
-      <div class="tower-status-line">
-        <span class="tower-status-tag">MOTHER-BASE</span>
-        <span class="tower-status-sep">·</span>
-        <span class="tower-status-word" data-status="${esc(overallStatus || status)}">${esc(overall)}</span>
-      </div>
-    </div>`;
-    if (collector.error) {
-      body += `<div class="card-error">${esc(collector.error)}</div>`;
-    }
+    return `<section class="tower-zone tower-zone--meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+      ${towerCorners()}
+      <div class="card-error">${esc(collector.error)}</div>
+    </section>`;
   }
 
-  return `<article class="card card--tower-meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
-    <header class="card-head card-head--tower">
-      <span class="card-index">0x${idx}</span>
-      <span class="card-title">${esc(collector.label)}</span>
-      <span class="card-code">${STATUS_CODE[status] || "ERR"}</span>
+  const meters = metrics
+    .filter((m) => m.type === "number" || m.type === "percent" || m.type === "bar")
+    .map((m) => renderMetric({ ...m, type: "meter" }))
+    .join("");
+
+  return `<section class="tower-zone tower-zone--meters" data-id="${esc(collector.id)}" data-status="${esc(status)}">
+    ${towerCorners()}
+    <header class="tower-band">
+      <span class="tower-band-id">CH.SYS</span>
+      <span class="tower-band-sep">//</span>
+      <span class="tower-band-name">LOAD</span>
+      <span class="tower-band-code" data-status="${esc(status)}">${esc(code)}</span>
     </header>
-    <div class="card-body card-body--tower-meters">${body}</div>
-  </article>`;
+    <div class="tower-meters">
+      ${meters || `<div class="empty-state">no meters</div>`}
+    </div>
+    <div class="tower-plate" data-status="${esc(overallKey)}">
+      <div class="tower-plate-row">
+        <span class="tower-plate-k">NODE</span>
+        <span class="tower-plate-v">MOTHER-BASE</span>
+      </div>
+      <div class="tower-plate-row">
+        <span class="tower-plate-k">STATE</span>
+        <span class="tower-plate-v tower-plate-state">${esc(overall)}</span>
+      </div>
+      <div class="tower-plate-row">
+        <span class="tower-plate-k">LINK</span>
+        <span class="tower-plate-v">127.0.0.1</span>
+      </div>
+    </div>
+  </section>`;
 }
 
-/** HUB Command tower: hero (layout:hero) + metry systemowe; reszta na innych tabach. */
+/** HUB = jedna konsola tower (strefy + szyna), nie siatka kart. */
 function renderHubTower(data) {
   const list = data.collectors || [];
   const hero = list.find((c) => (c.layout || "default") === "hero") || null;
   const system = withMetrics(findCollector(data, "system"), HUB_SYSTEM_LABELS);
-  const parts = [];
-  let idx = 0;
-  if (hero) {
-    parts.push(renderTowerHeroCard(hero, idx++));
-  }
-  if (system && (system.metrics || []).length) {
-    parts.push(renderTowerMetersCard(system, idx++, data.status));
-  }
-  if (!parts.length) {
+  if (!hero && !(system && (system.metrics || []).length)) {
     return `<div class="empty-state">no active modules</div>`;
   }
-  return parts.join("");
+  const left = hero
+    ? renderTowerHeroZone(hero)
+    : `<section class="tower-zone tower-zone--hero"><div class="empty-state">dns offline</div></section>`;
+  const right = system && (system.metrics || []).length
+    ? renderTowerMetersZone(system, data.status)
+    : `<section class="tower-zone tower-zone--meters"><div class="empty-state">sys offline</div></section>`;
+  return `<div class="tower" data-status="${esc(data.status || "error")}">
+    ${left}
+    <div class="tower-spine" aria-hidden="true">
+      <span class="tower-spine-tick"></span>
+      <span class="tower-spine-tick"></span>
+      <span class="tower-spine-tick"></span>
+      <span class="tower-spine-tick"></span>
+      <span class="tower-spine-tick"></span>
+    </div>
+    ${right}
+  </div>`;
 }
 
 function renderCard(collector, index) {
